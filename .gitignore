@@ -1,0 +1,37 @@
+# --- Dependencies ---
+node_modules/
+.bun/
+data/
+
+# --- Build ---
+dist/
+out/
+build/
+
+# --- Environment ---
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env.bak
+
+# --- Logs ---
+logs
+*.log
+npm-debug.log*
+bun-debug.log*
+
+# --- OS & IDE ---
+.DS_Store
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# --- Tests ---
+coverage/
+.nyc_output/

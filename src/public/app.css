@@ -1,0 +1,80 @@
+/* ─── Base ─────────────────────────────────────────────────────────────────── */
+html, body {
+  width: 100%;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+body::-webkit-scrollbar { display: none; }
+body {
+  font-family: 'Inter', sans-serif;
+  background: linear-gradient(to bottom right, #111827, #155e75, #15803d);
+  background-attachment: fixed;
+  min-height: 100vh;
+  color: white;
+  -webkit-font-smoothing: antialiased;
+}
+.gradient-bg {
+  background: linear-gradient(to bottom right, #111827, #155e75, #15803d);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  z-index: -1;
+  pointer-events: none;
+}
+.glass {
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+::selection { background: rgba(74, 222, 128, 0.35); }
+
+.tab-scroll::-webkit-scrollbar { display: none; }
+.tab-scroll { scrollbar-width: none; }
+
+.thin-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.15) transparent; }
+.thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+
+/* htmx boosted navigation: a thin progress bar while the next page loads. */
+body.htmx-request::before {
+  content: ''; position: fixed; top: 0; left: 0; height: 2px; width: 100%; z-index: 1000;
+  background: linear-gradient(90deg, transparent, #4ade80, #2dd4bf, transparent);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  animation: loadbar 900ms ease-in-out infinite;
+}
+@keyframes loadbar { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+
+/* ─── Charts ───────────────────────────────────────────────────────────────── */
+.chart-slot { cursor: default; outline: none; transition: background-color 120ms ease; }
+.chart-slot:hover, .chart-slot:focus-visible { background-color: rgba(255,255,255,0.06); }
+.chart-slot:focus-visible { box-shadow: 0 0 0 2px rgba(74,222,128,0.6); }
+/* Coloured marks keep their own fill on hover: only the hit area lights up. */
+[style*="background"].chart-slot:hover, [style*="background"].chart-slot:focus-visible { filter: brightness(1.15); }
+
+.heat-cell { display: block; width: 11px; height: 11px; border-radius: 3px; }
+@media (min-width: 1024px) { .heat-cell { width: 13px; height: 13px; } }
+
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+
+/* ─── Tooltip ──────────────────────────────────────────────────────────────── */
+#chart-tip {
+  position: fixed; z-index: 500; pointer-events: none;
+  min-width: 140px; max-width: 260px; padding: 9px 12px; border-radius: 12px;
+  background: rgba(15, 17, 23, 0.94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+  color: #d1d5db; font-size: 12px; line-height: 1.5;
+  opacity: 0; transform: translateY(4px); transition: opacity 100ms ease, transform 100ms ease;
+}
+#chart-tip.on { opacity: 1; transform: none; }
+#chart-tip .tip-title { color: #fff; font-weight: 700; margin-bottom: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

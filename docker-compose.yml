@@ -1,0 +1,18 @@
+services:
+  claude-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gaetandev-claude
+    restart: unless-stopped
+    ports:
+      - "7858:3002"
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /app/data/claude.db
+    volumes:
+      - claude_data:/app/data
+
+volumes:
+  claude_data:

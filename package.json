@@ -1,0 +1,21 @@
+{
+  "name": "claude-gaetandev",
+  "version": "1.0.0",
+  "description": "Public Claude usage stats for gaetandev.fr — fed by claude-rpc",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "push": "node client/stats-sync.js",
+    "token": "bun -e \"console.log(require('node:crypto').randomBytes(32).toString('base64url'))\""
+  },
+  "dependencies": {
+    "elysia": "^1.4.27"
+  },
+  "devDependencies": {
+    "bun-types": "^1.2.3"
+  },
+  "trustedDependencies": [
+    "elysia"
+  ]
+}
