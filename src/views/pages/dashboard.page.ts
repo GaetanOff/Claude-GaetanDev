@@ -148,28 +148,6 @@ function hoursChart(stats: DashboardStats): string {
     })}`)
 }
 
-function machinesCard(stats: DashboardStats): string {
-  if (stats.machines.length === 0) return ''
-  return chartCard(/* html */ `
-    ${sectionTitle({ title: 'Machines', icon: 'cpu', subtitle: 'Each PC running claude-rpc pushes its own usage; the totals add them up' })}
-    <table class="w-full text-sm">
-      <caption class="sr-only">Tokens by machine in this period</caption>
-      <thead><tr class="text-left text-[11px] uppercase tracking-wider text-gray-500">
-        <th class="pb-1 font-semibold">Machine</th><th class="pb-1 font-semibold text-right">Tokens</th>
-        <th class="pb-1 font-semibold text-right">Est. cost</th><th class="pb-1 font-semibold text-right">Last sync</th>
-      </tr></thead>
-      <tbody class="tabular-nums">
-        ${stats.machines.map(m => /* html */ `
-          <tr class="border-t border-white/5">
-            <td class="py-2 pr-3 text-white"><span class="inline-flex items-center gap-2">${icon('terminal', 'w-4 h-4 text-gray-400')}${escHtml(m.machine)}</span></td>
-            <td class="py-2 pr-3 text-right text-gray-300">${compact(m.tokens)}</td>
-            <td class="py-2 pr-3 text-right text-gray-300">${money(m.cost)}</td>
-            <td class="py-2 text-right text-gray-400">${relativeTime(m.lastPushAt)}</td>
-          </tr>`).join('')}
-      </tbody>
-    </table>`, 'mb-6')
-}
-
 function allTimeStrip(stats: DashboardStats): string {
   const a = stats.allTime
   const item = (label: string, value: string) => /* html */ `
@@ -215,10 +193,8 @@ export function renderDashboardPage(stats: DashboardStats): string {
               ${chartCard(`${sectionTitle({ title: 'Models', icon: 'cpu', subtitle: 'Share of tokens in this period' })}${modelSplit(stats.models)}`)}
               ${chartCard(`${sectionTitle({ title: 'Token mix', icon: 'database', subtitle: 'Where the tokens go' })}${tokenMix(stats.totals)}`)}
             </div>
-            ${stats.machines.length > 1 ? machinesCard(stats) : ''}
             ${allTimeStrip(stats)}
             ${chartCard(`${sectionTitle({ title: 'Last 12 months', icon: 'calendar', subtitle: stats.allTime.firstDay ? `Tokens per day · tracking since ${formatDay(stats.allTime.firstDay)} · click a day for its details` : 'Tokens per day' })}${heatmapChart(stats.heatmap)}`, 'mb-6')}
-            ${stats.machines.length === 1 ? machinesCard(stats) : ''}
             ${hoursChart(stats)}
           ` : emptyNotice()}
         </main>

@@ -99,13 +99,10 @@ export interface Period {
   label: string
 }
 
-export interface MachineSummary {
-  machine: string
-  tokens: number
-  cost: number
-  lastPushAt: number
-}
-
+/**
+ * What the dashboard and /api/stats show. Totals add every machine up, and
+ * machine names stay private: nothing per machine is exposed.
+ */
 export interface DashboardStats {
   range: RangeKey
   anchor: string
@@ -119,14 +116,12 @@ export interface DashboardStats {
   previous: Totals | null
   previousLabel: string | null
   models: ModelShare[]
-  machines: MachineSummary[]
   chart: { title: string; bars: ChartBar[] }
   heatmap: HeatCell[][]
   hours: Array<{ hour: number; activeMs: number; userMessages: number }>
   allTime: Totals & { firstDay: string | null; streak: number; longestStreak: number }
   lastActivityAt: number | null
   lastPushAt: number | null
-  sources: Array<{ machine: string; name: string; version: string; generatedAt: number }>
 }
 
 /* ─── Loading ────────────────────────────────────────────────────────────── */
@@ -437,8 +432,7 @@ function mergeHours(snapshots: Array<Snapshot | null>): DashboardStats['hours'] 
 /* ─── Public entry point ─────────────────────────────────────────────────── */
 
 export function getDashboardStats(range: RangeKey, anchor: string, now = Date.now()): DashboardStats {
-  const machineRows = loadMachineDays()
-  const days = mergeByDay(machineRows)
+  const days = mergeByDay(loadMachineDays())
   const machines = loadMachines()
   const today = todayKey(now)
   const allRows = [...days.values()]
@@ -452,15 +446,6 @@ export function getDashboardStats(range: RangeKey, anchor: string, now = Date.no
   const prevHref = plan.prevAnchor && firstDay && current.from > firstDay ? periodUrl(range, plan.prevAnchor, today) : null
   const nextHref = plan.nextAnchor && plan.nextAnchor <= today ? periodUrl(range, plan.nextAnchor, today) : null
 
-  const periodByMachine = new Map<string, { tokens: number; cost: number }>()
-  for (const r of machineRows) {
-    if (r.day < current.from || r.day > current.to) continue
-    const m = periodByMachine.get(r.machine) ?? { tokens: 0, cost: 0 }
-    m.tokens += rowTokens(r)
-    m.cost += r.cost
-    periodByMachine.set(r.machine, m)
-  }
-
   return {
     range,
     anchor,
@@ -473,17 +458,11 @@ export function getDashboardStats(range: RangeKey, anchor: string, now = Date.no
     previous: plan.previous ? sumRows(rowsBetween(days, plan.previous.from, plan.previous.to)) : null,
     previousLabel: plan.previousLabel,
     models: mergeModels(rows),
-    machines: machines
-      .map(m => ({ machine: m.machine || 'Unassigned', ...(periodByMachine.get(m.machine) ?? { tokens: 0, cost: 0 }), lastPushAt: m.lastPushAt }))
-      .sort((a, b) => b.tokens - a.tokens || b.lastPushAt - a.lastPushAt),
     chart: chartFor(range, current, days, anchor, today),
     heatmap: heatmap(days, today, range === 'day' ? anchor : null),
     hours: mergeHours(machines.map(m => m.snapshot)),
     allTime: { ...sumRows(allRows), firstDay, ...streaks(days, today) },
     lastActivityAt: allRows.reduce<number | null>((max, r) => (r.last_ts && (!max || r.last_ts > max) ? r.last_ts : max), null),
     lastPushAt: machines.reduce<number | null>((max, m) => (!max || m.lastPushAt > max ? m.lastPushAt : max), null),
-    sources: machines
-      .filter(m => m.snapshot)
-      .map(m => ({ machine: m.machine, name: m.snapshot!.source, version: m.snapshot!.version, generatedAt: m.snapshot!.generatedAt })),
   }
 }

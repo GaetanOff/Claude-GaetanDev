@@ -46,7 +46,8 @@ Project names, file paths, commands and domains never leave the machine.
 **Several PCs.** Each push names its machine: the computer's hostname, unless
 `statsSync.machine` overrides it. Every machine owns its own rows, and the
 dashboard adds them up. Usage from a PC that syncs days later still lands on
-the right days.
+the right days. Machine names are only used for storage: neither the page nor
+`/api/stats` shows them.
 
 When the server is upgraded from the single-machine schema, the old rows are
 kept without a machine name. The first machine to push afterwards takes them
