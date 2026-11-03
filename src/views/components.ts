@@ -66,9 +66,9 @@ export function delta(current: number, previous: number | null | undefined, agai
   // Past +900% a multiplier reads better than a percentage.
   const amount = change >= 9 ? `${Math.round(current / previous)}×` : `${up ? '+' : '−'}${Math.round(Math.abs(change) * 100)}%`
   return /* html */ `
-    <span class="inline-flex items-center gap-1 text-xs text-gray-300" title="Compared with ${escHtml(against)}">
-      ${icon(up ? 'arrowUp' : 'arrowDown', `w-3 h-3 ${up ? 'text-green-300' : 'text-gray-400'}`)}
-      ${amount} <span class="text-gray-500">vs ${escHtml(against)}</span>
+    <span class="inline-flex flex-wrap items-center gap-x-1 text-xs text-gray-300" title="Compared with ${escHtml(against)}">
+      <span class="inline-flex items-center gap-1 whitespace-nowrap">${icon(up ? 'arrowUp' : 'arrowDown', `w-3 h-3 ${up ? 'text-green-300' : 'text-gray-400'}`)}${amount}</span>
+      <span class="text-gray-500 whitespace-nowrap">vs ${escHtml(against)}</span>
     </span>`
 }
 

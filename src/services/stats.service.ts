@@ -3,13 +3,25 @@ import {
   todayKey, isDayKey, addDays, startOfWeek, startOfMonth, addMonths, dayRange, monthName, weekdayName,
   formatDay, formatShortDay,
 } from '../lib/dates'
-import type { ModelUsage, Snapshot } from './ingest.service'
+import type { HourBucket, ModelUsage, Snapshot } from './ingest.service'
 
-export const RANGES = ['today', 'week', 'month', 'year', 'all'] as const
+export const RANGES = ['day', 'week', 'month', 'year', 'all'] as const
 export type RangeKey = typeof RANGES[number]
 
 export function parseRange(value: unknown): RangeKey {
-  return RANGES.includes(value as RangeKey) ? value as RangeKey : 'today'
+  if (value === 'today') return 'day' // links from before days could be picked
+  return RANGES.includes(value as RangeKey) ? value as RangeKey : 'day'
+}
+
+/** The day a period is anchored on: any past day, defaulting to today. */
+export function parseAnchor(value: unknown, now = Date.now()): string {
+  const today = todayKey(now)
+  return typeof value === 'string' && isDayKey(value) && value <= today ? value : today
+}
+
+/** Canonical dashboard URL; today's anchor is left out so the default stays clean. */
+export function periodUrl(range: RangeKey, anchor: string, today: string): string {
+  return `/?range=${range}${anchor !== today ? `&date=${anchor}` : ''}`
 }
 
 interface DayRow {
@@ -28,6 +40,11 @@ interface DayRow {
   ships: number
   first_ts: number | null
   last_ts: number | null
+  models: Record<string, ModelUsage>
+}
+
+interface MachineDayRow extends Omit<DayRow, 'models'> {
+  machine: string
   models: string
 }
 
@@ -61,7 +78,10 @@ export interface ChartBar {
   tokens: number
   cost: number
   activeMs: number
+  /** The highlighted bar: the selected day, or today. */
   current: boolean
+  /** Where clicking the bar leads; null for periods still in the future. */
+  href: string | null
 }
 
 export interface HeatCell {
@@ -69,6 +89,8 @@ export interface HeatCell {
   tokens: number
   level: 0 | 1 | 2 | 3 | 4
   future: boolean
+  selected: boolean
+  href: string
 }
 
 export interface Period {
@@ -77,37 +99,95 @@ export interface Period {
   label: string
 }
 
+export interface MachineSummary {
+  machine: string
+  tokens: number
+  cost: number
+  lastPushAt: number
+}
+
 export interface DashboardStats {
   range: RangeKey
+  anchor: string
+  today: string
+  /** True when the period contains today. */
+  isCurrent: boolean
   period: Period
+  prevHref: string | null
+  nextHref: string | null
   totals: Totals
   previous: Totals | null
   previousLabel: string | null
   models: ModelShare[]
+  machines: MachineSummary[]
   chart: { title: string; bars: ChartBar[] }
   heatmap: HeatCell[][]
   hours: Array<{ hour: number; activeMs: number; userMessages: number }>
   allTime: Totals & { firstDay: string | null; streak: number; longestStreak: number }
   lastActivityAt: number | null
   lastPushAt: number | null
-  snapshot: Snapshot | null
+  sources: Array<{ machine: string; name: string; version: string; generatedAt: number }>
 }
 
 /* ─── Loading ────────────────────────────────────────────────────────────── */
 
-function loadDays(): Map<string, DayRow> {
-  const rows = getDb().query<DayRow, []>('SELECT * FROM days ORDER BY day').all()
-  return new Map(rows.map(r => [r.day, r]))
+/** Placeholder rows claude-rpc emits for models it could not price. */
+const IGNORED_MODELS = new Set(['<synthetic>', 'synthetic'])
+
+function parseModels(json: string): Record<string, ModelUsage> {
+  try { return JSON.parse(json) } catch { return {} }
 }
 
-function loadMeta<T>(key: string): { value: T; updatedAt: number } | null {
-  const row = getDb().query<{ value: string; updated_at: number }, [string]>('SELECT value, updated_at FROM meta WHERE key = ?').get(key)
-  if (!row) return null
-  try {
-    return { value: JSON.parse(row.value) as T, updatedAt: row.updated_at }
-  } catch {
-    return null
+function loadMachineDays(): MachineDayRow[] {
+  return getDb().query<MachineDayRow, []>('SELECT * FROM machine_days ORDER BY day').all()
+}
+
+/** Every machine's rows for a day, added up into one. */
+function mergeByDay(rows: MachineDayRow[]): Map<string, DayRow> {
+  const days = new Map<string, DayRow>()
+  for (const r of rows) {
+    const d = days.get(r.day) ?? {
+      day: r.day, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost: 0, active_ms: 0,
+      user_messages: 0, tool_calls: 0, sessions: 0, lines_added: 0, lines_removed: 0, ships: 0, first_ts: null, last_ts: null, models: {},
+    }
+    d.input_tokens += r.input_tokens
+    d.output_tokens += r.output_tokens
+    d.cache_read_tokens += r.cache_read_tokens
+    d.cache_write_tokens += r.cache_write_tokens
+    d.cost += r.cost
+    d.active_ms += r.active_ms
+    d.user_messages += r.user_messages
+    d.tool_calls += r.tool_calls
+    d.sessions += r.sessions
+    d.lines_added += r.lines_added
+    d.lines_removed += r.lines_removed
+    d.ships += r.ships
+    if (r.first_ts && (!d.first_ts || r.first_ts < d.first_ts)) d.first_ts = r.first_ts
+    if (r.last_ts && (!d.last_ts || r.last_ts > d.last_ts)) d.last_ts = r.last_ts
+    for (const [model, usage] of Object.entries(parseModels(r.models))) {
+      const m = d.models[model] ?? { turns: 0, tokens: 0, cost: 0 }
+      m.turns += usage.turns
+      m.tokens += usage.tokens
+      m.cost += usage.cost
+      d.models[model] = m
+    }
+    days.set(r.day, d)
   }
+  return days
+}
+
+interface MachineRow {
+  machine: string
+  snapshot: string
+  last_push_at: number
+}
+
+function loadMachines(): Array<{ machine: string; snapshot: Snapshot | null; lastPushAt: number }> {
+  return getDb().query<MachineRow, []>('SELECT machine, snapshot, last_push_at FROM machines').all().map(m => {
+    let snapshot: Snapshot | null = null
+    try { snapshot = JSON.parse(m.snapshot) } catch { /* keep null */ }
+    return { machine: m.machine, snapshot, lastPushAt: m.last_push_at }
+  })
 }
 
 /* ─── Aggregation ────────────────────────────────────────────────────────── */
@@ -119,7 +199,7 @@ function emptyTotals(): Totals {
   }
 }
 
-function rowTokens(r: DayRow): number {
+function rowTokens(r: Pick<DayRow, 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'cache_write_tokens'>): number {
   return r.input_tokens + r.output_tokens + r.cache_read_tokens + r.cache_write_tokens
 }
 
@@ -148,15 +228,10 @@ function rowsBetween(days: Map<string, DayRow>, from: string, to: string): DayRo
   return [...days.values()].filter(r => r.day >= from && r.day <= to)
 }
 
-/** Placeholder rows claude-rpc emits for models it could not price. */
-const IGNORED_MODELS = new Set(['<synthetic>', 'synthetic'])
-
 function mergeModels(rows: DayRow[]): ModelShare[] {
   const merged = new Map<string, ModelUsage>()
   for (const r of rows) {
-    let models: Record<string, ModelUsage>
-    try { models = JSON.parse(r.models) } catch { continue }
-    for (const [model, usage] of Object.entries(models)) {
+    for (const [model, usage] of Object.entries(r.models)) {
       if (IGNORED_MODELS.has(model) || usage.tokens <= 0) continue
       const m = merged.get(model) ?? { turns: 0, tokens: 0, cost: 0 }
       m.turns += usage.turns
@@ -173,43 +248,72 @@ function mergeModels(rows: DayRow[]): ModelShare[] {
 
 /* ─── Periods ────────────────────────────────────────────────────────────── */
 
-function periodFor(range: RangeKey, today: string, firstDay: string | null): { current: Period; previous: Period | null; previousLabel: string | null } {
+interface PeriodPlan {
+  current: Period
+  previous: Period | null
+  previousLabel: string | null
+  /** Anchors of the neighbouring periods, before clamping to the data. */
+  prevAnchor: string | null
+  nextAnchor: string | null
+}
+
+/**
+ * The previous period to compare with. While a period is still running it is
+ * compared with the same number of days of the one before, not all of it.
+ */
+function comparison(from: string, to: string, prevFrom: string, prevEnd: string, today: string, unit: string): Pick<PeriodPlan, 'previous' | 'previousLabel'> {
+  const running = today >= from && today <= to
+  if (!running) return { previous: { from: prevFrom, to: prevEnd, label: `previous ${unit}` }, previousLabel: `previous ${unit}` }
+  const elapsed = dayRange(from, today).length
+  const sameDay = addDays(prevFrom, elapsed - 1)
+  return {
+    previous: { from: prevFrom, to: sameDay < prevEnd ? sameDay : prevEnd, label: `last ${unit}` },
+    previousLabel: `same point last ${unit}`,
+  }
+}
+
+function periodFor(range: RangeKey, anchor: string, today: string, firstDay: string | null): PeriodPlan {
   switch (range) {
-    case 'today':
+    case 'day': {
+      const before = addDays(anchor, -1)
       return {
-        current: { from: today, to: today, label: formatDay(today) },
-        previous: { from: addDays(today, -1), to: addDays(today, -1), label: 'yesterday' },
-        previousLabel: 'yesterday',
+        current: { from: anchor, to: anchor, label: formatDay(anchor) },
+        previous: { from: before, to: before, label: 'previous day' },
+        previousLabel: anchor === today ? 'yesterday' : 'previous day',
+        prevAnchor: before,
+        nextAnchor: addDays(anchor, 1),
       }
+    }
     case 'week': {
-      const from = startOfWeek(today)
-      // Compare against the same number of days last week, not the whole week.
-      const elapsed = dayRange(from, today).length
+      const from = startOfWeek(anchor)
+      const to = addDays(from, 6)
       return {
-        current: { from, to: addDays(from, 6), label: `${formatShortDay(from)} – ${formatShortDay(addDays(from, 6))}` },
-        previous: { from: addDays(from, -7), to: addDays(from, elapsed - 8), label: 'last week' },
-        previousLabel: 'same point last week',
+        current: { from, to, label: `${formatShortDay(from)} – ${formatShortDay(to)} ${to.slice(0, 4)}` },
+        ...comparison(from, to, addDays(from, -7), addDays(from, -1), today, 'week'),
+        prevAnchor: addDays(from, -7),
+        nextAnchor: addDays(from, 7),
       }
     }
     case 'month': {
-      const from = startOfMonth(today)
+      const from = startOfMonth(anchor)
+      const to = addDays(addMonths(from, 1), -1)
       const prevFrom = addMonths(from, -1)
-      const elapsed = dayRange(from, today).length
-      const prevEnd = addDays(from, -1)
-      const prevTo = addDays(prevFrom, elapsed - 1) < prevEnd ? addDays(prevFrom, elapsed - 1) : prevEnd
       return {
-        current: { from, to: addDays(addMonths(from, 1), -1), label: `${monthName(from)} ${from.slice(0, 4)}` },
-        previous: { from: prevFrom, to: prevTo, label: 'last month' },
-        previousLabel: 'same point last month',
+        current: { from, to, label: `${monthName(from)} ${from.slice(0, 4)}` },
+        ...comparison(from, to, prevFrom, addDays(from, -1), today, 'month'),
+        prevAnchor: prevFrom,
+        nextAnchor: addMonths(from, 1),
       }
     }
     case 'year': {
-      const year = Number(today.slice(0, 4))
-      const sameDay = `${year - 1}${today.slice(4)}`
+      const year = Number(anchor.slice(0, 4))
+      const from = `${year}-01-01`
+      const to = `${year}-12-31`
       return {
-        current: { from: `${year}-01-01`, to: `${year}-12-31`, label: String(year) },
-        previous: { from: `${year - 1}-01-01`, to: isDayKey(sameDay) ? sameDay : `${year - 1}-02-28`, label: String(year - 1) },
-        previousLabel: 'same point last year',
+        current: { from, to, label: String(year) },
+        ...comparison(from, to, `${year - 1}-01-01`, `${year - 1}-12-31`, today, 'year'),
+        prevAnchor: `${year - 1}-01-01`,
+        nextAnchor: `${year + 1}-01-01`,
       }
     }
     case 'all':
@@ -217,20 +321,23 @@ function periodFor(range: RangeKey, today: string, firstDay: string | null): { c
         current: { from: firstDay ?? today, to: today, label: firstDay ? `Since ${formatDay(firstDay)}` : 'All time' },
         previous: null,
         previousLabel: null,
+        prevAnchor: null,
+        nextAnchor: null,
       }
   }
 }
 
-function dayBar(days: Map<string, DayRow>, key: string, label: string, today: string): ChartBar {
+function dayBar(days: Map<string, DayRow>, key: string, label: string, highlight: string, today: string): ChartBar {
   const r = days.get(key)
   return {
     key, label, title: formatDay(key),
     tokens: r ? rowTokens(r) : 0, cost: r?.cost ?? 0, activeMs: r?.active_ms ?? 0,
-    current: key === today,
+    current: key === highlight,
+    href: key <= today ? periodUrl('day', key, today) : null,
   }
 }
 
-function monthBars(days: Map<string, DayRow>, from: string, to: string, today: string, withYear: boolean): ChartBar[] {
+function monthBars(days: Map<string, DayRow>, from: string, to: string, highlight: string, today: string, withYear: boolean): ChartBar[] {
   const bars: ChartBar[] = []
   for (let m = startOfMonth(from); m <= to; m = addMonths(m, 1)) {
     const end = addDays(addMonths(m, 1), -1)
@@ -240,31 +347,34 @@ function monthBars(days: Map<string, DayRow>, from: string, to: string, today: s
       label: withYear ? `${monthName(m)} ${m.slice(2, 4)}` : monthName(m),
       title: `${monthName(m)} ${m.slice(0, 4)}`,
       tokens: t.tokens, cost: t.cost, activeMs: t.activeMs,
-      current: today >= m && today <= end,
+      current: highlight >= m && highlight <= end,
+      href: m <= today ? periodUrl('month', m, today) : null,
     })
   }
   return bars
 }
 
-function chartFor(range: RangeKey, period: Period, days: Map<string, DayRow>, today: string): DashboardStats['chart'] {
+function chartFor(range: RangeKey, period: Period, days: Map<string, DayRow>, anchor: string, today: string): DashboardStats['chart'] {
   switch (range) {
-    case 'today': {
-      const from = addDays(today, -13)
-      return { title: 'Last 14 days', bars: dayRange(from, today).map(k => dayBar(days, k, formatShortDay(k), today)) }
+    case 'day': {
+      // The two weeks leading to the selected day, so its neighbours are a click away.
+      const from = addDays(anchor, -13)
+      const title = anchor === today ? 'Last 14 days' : `14 days to ${formatShortDay(anchor)}`
+      return { title, bars: dayRange(from, anchor).map(k => dayBar(days, k, formatShortDay(k), anchor, today)) }
     }
     case 'week':
-      return { title: 'This week, day by day', bars: dayRange(period.from, period.to).map(k => dayBar(days, k, weekdayName(k), today)) }
+      return { title: 'Day by day', bars: dayRange(period.from, period.to).map(k => dayBar(days, k, weekdayName(k), today, today)) }
     case 'month':
-      return { title: 'This month, day by day', bars: dayRange(period.from, period.to).map(k => dayBar(days, k, String(Number(k.slice(8))), today)) }
+      return { title: 'Day by day', bars: dayRange(period.from, period.to).map(k => dayBar(days, k, String(Number(k.slice(8))), today, today)) }
     case 'year':
-      return { title: 'This year, month by month', bars: monthBars(days, period.from, period.to, today, false) }
+      return { title: 'Month by month', bars: monthBars(days, period.from, period.to, today, today, false) }
     case 'all':
-      return { title: 'Month by month', bars: monthBars(days, period.from, today, today, true) }
+      return { title: 'Month by month', bars: monthBars(days, period.from, today, today, today, true) }
   }
 }
 
 /** 53 columns of 7 days (Mon → Sun), ending with the current week. */
-function heatmap(days: Map<string, DayRow>, today: string): HeatCell[][] {
+function heatmap(days: Map<string, DayRow>, today: string, selected: string | null): HeatCell[][] {
   const start = addDays(startOfWeek(today), -52 * 7)
   const active = [...days.values()].map(rowTokens).filter(t => t > 0).sort((a, b) => a - b)
   // Quartiles of the active days, so one huge day doesn't flatten the rest.
@@ -285,7 +395,7 @@ function heatmap(days: Map<string, DayRow>, today: string): HeatCell[][] {
       const key = addDays(start, w * 7 + d)
       const r = days.get(key)
       const tokens = r ? rowTokens(r) : 0
-      week.push({ day: key, tokens, level: level(tokens), future: key > today })
+      week.push({ day: key, tokens, level: level(tokens), future: key > today, selected: key === selected, href: periodUrl('day', key, today) })
     }
     weeks.push(week)
   }
@@ -310,37 +420,70 @@ function streaks(days: Map<string, DayRow>, today: string): { streak: number; lo
   return { streak, longestStreak: longest }
 }
 
+/** Every machine's hour-of-day histogram, added up. */
+function mergeHours(snapshots: Array<Snapshot | null>): DashboardStats['hours'] {
+  return Array.from({ length: 24 }, (_, hour) => {
+    let activeMs = 0
+    let userMessages = 0
+    for (const s of snapshots) {
+      const h: HourBucket | undefined = s?.byHour?.[String(hour)]
+      activeMs += h?.activeMs ?? 0
+      userMessages += h?.userMessages ?? 0
+    }
+    return { hour, activeMs, userMessages }
+  })
+}
+
 /* ─── Public entry point ─────────────────────────────────────────────────── */
 
-export function getDashboardStats(range: RangeKey, now = Date.now()): DashboardStats {
-  const days = loadDays()
+export function getDashboardStats(range: RangeKey, anchor: string, now = Date.now()): DashboardStats {
+  const machineRows = loadMachineDays()
+  const days = mergeByDay(machineRows)
+  const machines = loadMachines()
   const today = todayKey(now)
   const allRows = [...days.values()]
   const firstDay = allRows.find(r => rowTokens(r) > 0)?.day ?? null
 
-  const { current, previous, previousLabel } = periodFor(range, today, firstDay)
+  const plan = periodFor(range, anchor, today, firstDay)
+  const { current } = plan
   const rows = rowsBetween(days, current.from, current.to)
-  const snapshot = loadMeta<Snapshot>('snapshot')
-  const lastPush = loadMeta<{ at: number }>('last_push')
 
-  const hours = Array.from({ length: 24 }, (_, hour) => {
-    const h = snapshot?.value.byHour?.[String(hour)]
-    return { hour, activeMs: h?.activeMs ?? 0, userMessages: h?.userMessages ?? 0 }
-  })
+  // Arrows stop at the first tracked day and at today.
+  const prevHref = plan.prevAnchor && firstDay && current.from > firstDay ? periodUrl(range, plan.prevAnchor, today) : null
+  const nextHref = plan.nextAnchor && plan.nextAnchor <= today ? periodUrl(range, plan.nextAnchor, today) : null
+
+  const periodByMachine = new Map<string, { tokens: number; cost: number }>()
+  for (const r of machineRows) {
+    if (r.day < current.from || r.day > current.to) continue
+    const m = periodByMachine.get(r.machine) ?? { tokens: 0, cost: 0 }
+    m.tokens += rowTokens(r)
+    m.cost += r.cost
+    periodByMachine.set(r.machine, m)
+  }
 
   return {
     range,
+    anchor,
+    today,
+    isCurrent: today >= current.from && today <= current.to,
     period: current,
+    prevHref,
+    nextHref,
     totals: sumRows(rows),
-    previous: previous ? sumRows(rowsBetween(days, previous.from, previous.to)) : null,
-    previousLabel,
+    previous: plan.previous ? sumRows(rowsBetween(days, plan.previous.from, plan.previous.to)) : null,
+    previousLabel: plan.previousLabel,
     models: mergeModels(rows),
-    chart: chartFor(range, current, days, today),
-    heatmap: heatmap(days, today),
-    hours,
+    machines: machines
+      .map(m => ({ machine: m.machine || 'Unassigned', ...(periodByMachine.get(m.machine) ?? { tokens: 0, cost: 0 }), lastPushAt: m.lastPushAt }))
+      .sort((a, b) => b.tokens - a.tokens || b.lastPushAt - a.lastPushAt),
+    chart: chartFor(range, current, days, anchor, today),
+    heatmap: heatmap(days, today, range === 'day' ? anchor : null),
+    hours: mergeHours(machines.map(m => m.snapshot)),
     allTime: { ...sumRows(allRows), firstDay, ...streaks(days, today) },
     lastActivityAt: allRows.reduce<number | null>((max, r) => (r.last_ts && (!max || r.last_ts > max) ? r.last_ts : max), null),
-    lastPushAt: lastPush?.value.at ?? null,
-    snapshot: snapshot?.value ?? null,
+    lastPushAt: machines.reduce<number | null>((max, m) => (!max || m.lastPushAt > max ? m.lastPushAt : max), null),
+    sources: machines
+      .filter(m => m.snapshot)
+      .map(m => ({ machine: m.machine, name: m.snapshot!.source, version: m.snapshot!.version, generatedAt: m.snapshot!.generatedAt })),
   }
 }

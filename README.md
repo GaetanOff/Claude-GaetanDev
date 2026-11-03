@@ -21,8 +21,8 @@ Docker: `docker compose up -d --build` (port 7858 → 3002, data in the `claude_
 
 | Route | Access | What |
 |---|---|---|
-| `GET /?range=today\|week\|month\|year\|all` | public | Dashboard |
-| `GET /api/stats?range=…` | public | Same numbers as JSON |
+| `GET /?range=day\|week\|month\|year\|all&date=YYYY-MM-DD` | public | Dashboard for the period containing `date` (default today) |
+| `GET /api/stats?range=…&date=…` | public | Same numbers as JSON |
 | `POST /api/ingest` | `Authorization: Bearer <INGEST_TOKEN>` | claude-rpc push |
 | `GET /health` | public | Liveness |
 
@@ -35,6 +35,7 @@ Ingestion security:
 ## What gets sent
 
 `client/stats-sync.js` sends only:
+- the machine's name
 - the per-day counters: tokens, estimated cost, active time, prompts, tool calls,
   sessions, lines and ships
 - per-day model usage
@@ -42,33 +43,59 @@ Ingestion security:
 
 Project names, file paths, commands and domains never leave the machine.
 
+**Several PCs.** Each push names its machine: the computer's hostname, unless
+`statsSync.machine` overrides it. Every machine owns its own rows, and the
+dashboard adds them up. Usage from a PC that syncs days later still lands on
+the right days.
+
+When the server is upgraded from the single-machine schema, the old rows are
+kept without a machine name. The first machine to push afterwards takes them
+over. Let the original PC push first, which it does within minutes of the
+redeploy.
+
 The server keeps history. Days from the last 3 days are overwritten on each push.
 Older days are only replaced when they grew, because Claude Code prunes old
 transcripts and a later rescan would otherwise erase them.
 
 ## claude-rpc side
 
-The sync lives in claude-rpc's daemon:
-- `stats-sync.js` is copied into `claude-rpc/src/`.
-- `daemon.js` gets two added lines: the import, and a `syncStats(...)` call after
-  each scan.
+The sync lives in claude-rpc's daemon. The patched fork
+[GaetanOff/claude-rpc](https://github.com/GaetanOff/claude-rpc) carries it:
+- `src/stats-sync.js`, a copy of `client/stats-sync.js`
+- two lines in `src/daemon.js`: the import, and a `syncStats(...)` call after each scan
+- auto-update turned off by default, since an npm release would overwrite the patches
 
-It is driven by `%APPDATA%\claude-rpc\config.json`:
+### Install on another PC
+
+```bash
+npm install -g git+https://github.com/GaetanOff/claude-rpc.git
+claude-rpc setup
+```
+
+Then add `statsSync` to `%APPDATA%\claude-rpc\config.json`, with the same token
+as the server, and restart with `claude-rpc restart`.
+
+Claude Code deletes transcripts after 30 days by default. To keep more history
+on that PC, add `"cleanupPeriodDays": 365` to `~/.claude/settings.json`.
+
+### Configuration
+
+The sync is driven by `%APPDATA%\claude-rpc\config.json`:
 
 ```json
 "statsSync": {
   "enabled": true,
   "url": "https://claude.gaetandev.fr/api/ingest",
   "token": "<same value as INGEST_TOKEN>",
-  "intervalMin": 5
+  "intervalMin": 5,
+  "machine": "optional — defaults to the hostname"
 }
 ```
 
 The daemon pushes at most once every `intervalMin`, and skips the push when the
 aggregate hasn't changed. After a 401 or repeated errors it backs off for an hour.
 
-A claude-rpc update reinstalls the package and drops the patch. Re-copy
-`client/stats-sync.js` and re-add the two lines. Without the patch, push by hand
+With the patch missing, for example after an upstream npm install, push by hand
 or from a scheduled task:
 
 ```bash

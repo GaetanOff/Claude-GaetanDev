@@ -4,9 +4,12 @@ import { isDayKey, todayKey, addDays } from '../lib/dates'
 /*
  * The push format claude-rpc sends (see client/stats-sync.js):
  *
- *   { v: 1, source, version, generatedAt,
+ *   { v: 1, source, machine, version, generatedAt,
  *     days:   { "YYYY-MM-DD": DayBucket },
  *     totals: { streak, longestStreak, byHour, byWeekday } }
+ *
+ * `machine` names the PC; each one owns its rows. Clients that predate it
+ * push as "default".
  *
  * Everything is validated field by field and anything unknown is dropped, so
  * the database only ever holds the numbers the dashboard reads.
@@ -53,6 +56,7 @@ export interface Snapshot {
 }
 
 export interface IngestPayload {
+  machine: string
   days: Record<string, DayBucket>
   snapshot: Snapshot
 }
@@ -62,6 +66,9 @@ export class PayloadError extends Error {}
 const MAX_DAYS = 5000
 const MAX_MODELS_PER_DAY = 32
 const MODEL_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i
+/** Letters and digits in any script, so a hostname like "PC-Gaëtan" stays readable. */
+const MACHINE_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._ -]{0,63}$/u
+const DEFAULT_MACHINE = 'default'
 /** Days this recent are always overwritten; older ones only grow (see upsertDays). */
 const FRESH_DAYS = 3
 
@@ -150,6 +157,9 @@ export function parsePayload(body: unknown): IngestPayload {
   if (body.v !== 1) throw new PayloadError('Unsupported payload version (expected v: 1)')
   if (!isRecord(body.days)) throw new PayloadError('days must be an object')
 
+  const machine = body.machine === undefined ? DEFAULT_MACHINE : String(body.machine).trim()
+  if (!MACHINE_NAME.test(machine)) throw new PayloadError('machine must be 1–64 letters, digits, spaces, dots, dashes or underscores')
+
   const entries = Object.entries(body.days)
   if (entries.length > MAX_DAYS) throw new PayloadError(`At most ${MAX_DAYS} days per push`)
 
@@ -172,7 +182,7 @@ export function parsePayload(body: unknown): IngestPayload {
     byWeekday: parseBuckets(totals.byWeekday, 'totals.byWeekday', WEEKDAY_KEYS),
   }
 
-  return { days, snapshot }
+  return { machine, days, snapshot }
 }
 
 function dayTotal(d: { input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number }): number {
@@ -180,30 +190,34 @@ function dayTotal(d: { input_tokens: number; output_tokens: number; cache_read_t
 }
 
 export interface IngestResult {
+  machine: string
   received: number
   written: number
   kept: number
+  /** Rows pushed before machines existed that this machine took over. */
+  claimed: number
 }
 
 /**
- * Stores every pushed day. Recent days are replaced outright, since claude-rpc
- * recomputes them from the transcripts. Older days are only replaced when they
- * grew: Claude Code prunes old transcripts, and a rescan after that would
- * otherwise wipe history this server is meant to keep.
+ * Stores every pushed day under the pushing machine. Recent days are replaced
+ * outright, since claude-rpc recomputes them from the transcripts. Older days
+ * are only replaced when they grew: Claude Code prunes old transcripts, and a
+ * rescan after that would otherwise wipe history this server is meant to keep.
  */
 export function upsertDays(payload: IngestPayload): IngestResult {
   const db = getDb()
   const now = Date.now()
   const freshFrom = addDays(todayKey(now), -FRESH_DAYS)
+  const { machine } = payload
 
-  const existing = db.query<{ input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number }, [string]>(
-    'SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM days WHERE day = ?',
+  const existing = db.query<{ input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number }, [string, string]>(
+    `SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM machine_days WHERE machine = ? AND day = ?`,
   )
   const upsert = db.prepare(`
-    INSERT INTO days (day, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost, active_ms,
+    INSERT INTO machine_days (machine, day, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost, active_ms,
                       user_messages, tool_calls, sessions, lines_added, lines_removed, ships, first_ts, last_ts, models, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(day) DO UPDATE SET
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(machine, day) DO UPDATE SET
       input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens,
       cache_read_tokens = excluded.cache_read_tokens, cache_write_tokens = excluded.cache_write_tokens,
       cost = excluded.cost, active_ms = excluded.active_ms, user_messages = excluded.user_messages,
@@ -211,31 +225,50 @@ export function upsertDays(payload: IngestPayload): IngestResult {
       lines_removed = excluded.lines_removed, ships = excluded.ships, first_ts = excluded.first_ts,
       last_ts = excluded.last_ts, models = excluded.models, updated_at = excluded.updated_at
   `)
-  const setMeta = db.prepare(`
-    INSERT INTO meta (key, value, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-  `)
 
-  const result: IngestResult = { received: 0, written: 0, kept: 0 }
+  const result: IngestResult = { machine, received: 0, written: 0, kept: 0, claimed: 0 }
   db.transaction(() => {
+    result.claimed = claimLegacyRows(machine)
+
     for (const [day, d] of Object.entries(payload.days)) {
       result.received++
       const incomingTotal = d.inputTokens + d.outputTokens + d.cacheReadTokens + d.cacheWriteTokens
-      const stored = existing.get(day)
+      const stored = existing.get(machine, day)
       if (stored && day < freshFrom && incomingTotal < dayTotal(stored)) {
         result.kept++
         continue
       }
       upsert.run(
-        day, d.inputTokens, d.outputTokens, d.cacheReadTokens, d.cacheWriteTokens, d.cost, d.activeMs,
+        machine, day, d.inputTokens, d.outputTokens, d.cacheReadTokens, d.cacheWriteTokens, d.cost, d.activeMs,
         d.userMessages, d.toolCalls, d.sessions, d.linesAdded, d.linesRemoved, d.ships, d.firstTs, d.lastTs,
         JSON.stringify(d.byModel), now,
       )
       result.written++
     }
-    setMeta.run('snapshot', JSON.stringify(payload.snapshot), now)
-    setMeta.run('last_push', JSON.stringify({ at: now, ...result }), now)
+
+    db.run(
+      `INSERT INTO machines (machine, snapshot, last_push_at, first_push_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(machine) DO UPDATE SET snapshot = excluded.snapshot, last_push_at = excluded.last_push_at`,
+      [machine, JSON.stringify(payload.snapshot), now, now],
+    )
   })()
 
   return result
+}
+
+/**
+ * Rows from before machines existed all came from the one PC that was pushing
+ * then. The first machine to push afterwards — that same PC, still pushing
+ * every few minutes — takes them over. A machine already known never does.
+ */
+function claimLegacyRows(machine: string): number {
+  const db = getDb()
+  const known = db.query<{ n: number }, [string]>(`SELECT COUNT(*) AS n FROM machines WHERE machine = ?`).get(machine)?.n ?? 0
+  if (known > 0) return 0
+  const claimed = db.run(`UPDATE machine_days SET machine = ? WHERE machine = ''`, [machine]).changes
+  if (claimed > 0) {
+    db.run(`DELETE FROM machines WHERE machine = ''`)
+    console.log(`[ingest] "${machine}" claimed ${claimed} day(s) pushed before machines were tracked`)
+  }
+  return claimed
 }

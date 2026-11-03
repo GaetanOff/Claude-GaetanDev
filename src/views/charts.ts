@@ -57,6 +57,8 @@ export interface Column {
   title: string
   value: number
   current?: boolean
+  /** Makes the whole column a link (to that day or month). */
+  href?: string | null
   /** Extra tooltip lines under the value. */
   details?: string[]
 }
@@ -87,12 +89,13 @@ export function columnChart(opts: {
   const slots = columns.map(c => {
     const pct = scale.max ? (c.value / scale.max) * 100 : 0
     const color = c.current ? BAR_CURRENT : BAR
-    return /* html */ `
-      <div class="chart-slot flex-1 min-w-0 h-full flex items-end justify-center rounded-md" tabindex="0"
-        data-tip="${tip(c.title, [`${opts.valueLabel}: ${format(c.value)}`, ...(c.details ?? [])])}"
-        aria-label="${escHtml(`${c.title}: ${format(c.value)}`)}">
-        <span class="block w-full max-w-[24px] rounded-t" style="height:${pct}%;${c.value > 0 ? 'min-height:2px;' : ''}background:${color}"></span>
-      </div>`
+    const lines = [`${opts.valueLabel}: ${format(c.value)}`, ...(c.details ?? []), ...(c.href ? ['Click for details'] : [])]
+    const attrs = `class="chart-slot ${c.href ? 'is-link' : ''} flex-1 min-w-0 h-full flex items-end justify-center rounded-md"
+        data-tip="${tip(c.title, lines)}" aria-label="${escHtml(`${c.title}: ${format(c.value)}`)}"${c.current ? ' aria-current="true"' : ''}`
+    const bar = `<span class="block w-full max-w-[24px] rounded-t" style="height:${pct}%;${c.value > 0 ? 'min-height:2px;' : ''}background:${color}"></span>`
+    return c.href
+      ? `<a href="${escHtml(c.href)}" ${attrs}>${bar}</a>`
+      : `<div tabindex="0" ${attrs}>${bar}</div>`
   }).join('')
 
   const labels = columns.map((c, i) => /* html */ `
@@ -107,7 +110,11 @@ export function columnChart(opts: {
         <div class="absolute inset-0 pl-14 flex items-end gap-[2px]">${slots}</div>
       </div>
       <div class="pl-14 mt-2 flex gap-[2px]" aria-hidden="true">${labels}</div>
-      ${tableView(opts.ariaLabel, ['Period', opts.valueLabel, ...(opts.extraHead ?? [])], columns.map(c => [escHtml(c.title), escHtml(format(c.value)), ...(opts.extraCells?.(c) ?? [])]))}
+      ${tableView(opts.ariaLabel, ['Period', opts.valueLabel, ...(opts.extraHead ?? [])], columns.map(c => [
+        c.href ? `<a href="${escHtml(c.href)}" class="hover:text-green-300 underline decoration-white/20 underline-offset-2">${escHtml(c.title)}</a>` : escHtml(c.title),
+        escHtml(format(c.value)),
+        ...(opts.extraCells?.(c) ?? []),
+      ]))}
     </figure>`
 }
 
@@ -193,7 +200,9 @@ export function heatmapChart(weeks: HeatCell[][]): string {
     <div class="flex flex-col gap-[3px]">
       ${week.map(c => c.future
         ? '<span class="heat-cell"></span>'
-        : `<span class="heat-cell chart-slot" style="background:${HEAT_LEVELS[c.level]}" data-tip="${tip(formatDay(c.day), [c.tokens ? `${compact(c.tokens)} tokens` : 'No activity'])}"></span>`).join('')}
+        // Out of the tab order: 371 stops would bury the page. The day arrows reach the same days.
+        : `<a href="${escHtml(c.href)}" tabindex="-1" class="heat-cell chart-slot is-link${c.selected ? ' is-selected' : ''}" style="background:${HEAT_LEVELS[c.level]}"
+            data-tip="${tip(formatDay(c.day), [c.tokens ? `${compact(c.tokens)} tokens` : 'No activity'])}" aria-label="${escHtml(`${formatDay(c.day)}: ${c.tokens ? `${compact(c.tokens)} tokens` : 'no activity'}`)}"></a>`).join('')}
     </div>`).join('')
 
   const scale = HEAT_LEVELS.map(c => `<span class="heat-cell" style="background:${c}"></span>`).join('')

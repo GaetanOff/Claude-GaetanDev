@@ -7,11 +7,15 @@
 //   - standalone: `node stats-sync.js` with CLAUDE_STATS_URL and CLAUDE_STATS_TOKEN
 //     set; it reads ~/.claude-rpc/aggregate.json and pushes once.
 //
+// Every push names the machine it comes from (the computer's hostname, or
+// `statsSync.machine` / CLAUDE_STATS_MACHINE to override it), so the server
+// adds up several PCs instead of letting one overwrite the other.
+//
 // Only per-day counters, per-day model usage and the hour/weekday histograms
 // leave the machine. Project names, file paths, commands and domains never do.
 // Plain Node (>= 18), no dependencies, so the same file drops into claude-rpc.
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -39,7 +43,14 @@ function histogram(buckets) {
   return out;
 }
 
-export function buildPayload(aggregate, version = '') {
+/** The name this machine reports under: the override, else the hostname. */
+export function machineName(override) {
+  // Letters in any script are fine ("PC-Gaëtan"); anything else becomes a dash.
+  const name = String(override || hostname() || 'unknown').normalize('NFC').trim().replace(/[^\p{L}\p{N}._ -]/gu, '-').slice(0, 64);
+  return name || 'unknown';
+}
+
+export function buildPayload(aggregate, version = '', machine = machineName()) {
   const days = {};
   for (const [day, bucket] of Object.entries(aggregate?.byDay || {})) {
     const models = {};
@@ -48,9 +59,11 @@ export function buildPayload(aggregate, version = '') {
     }
     days[day] = { ...pick(bucket, DAY_FIELDS), byModel: models };
   }
+  // Still v1: `machine` is additive, and servers that predate it ignore it.
   return {
     v: 1,
     source: 'claude-rpc',
+    machine,
     version,
     generatedAt: aggregate?.generatedAt || Date.now(),
     days,
@@ -63,7 +76,7 @@ export function buildPayload(aggregate, version = '') {
   };
 }
 
-export async function pushStats({ url, token, aggregate, version }) {
+export async function pushStats({ url, token, aggregate, version, machine }) {
   const res = await fetch(url, {
     method: 'POST',
     headers: {
@@ -71,7 +84,7 @@ export async function pushStats({ url, token, aggregate, version }) {
       Authorization: `Bearer ${token}`,
       'User-Agent': `claude-rpc-stats-sync/${version || 'dev'}`,
     },
-    body: JSON.stringify(buildPayload(aggregate, version)),
+    body: JSON.stringify(buildPayload(aggregate, version, machineName(machine))),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const text = await res.text();
@@ -100,11 +113,12 @@ export async function syncStats(config, aggregate, { log = () => {}, version = '
   inFlight = true;
   lastPushAt = now;
   try {
-    const r = await pushStats({ url: sync.url, token: sync.token, aggregate, version });
+    const machine = machineName(sync.machine);
+    const r = await pushStats({ url: sync.url, token: sync.token, aggregate, version, machine });
     if (r.ok) {
       failStreak = 0;
       lastGeneratedAt = aggregate.generatedAt || 0;
-      log(`stats-sync: pushed ${r.body?.written ?? '?'} day(s) to ${new URL(sync.url).host}`);
+      log(`stats-sync: pushed ${r.body?.written ?? '?'} day(s) as "${machine}" to ${new URL(sync.url).host}`);
     } else {
       failStreak += 1;
       log(`stats-sync: HTTP ${r.status} ${r.error || ''}`.trim());
@@ -136,7 +150,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const path = process.env.CLAUDE_RPC_AGGREGATE || join(homedir(), '.claude-rpc', 'aggregate.json');
   const aggregate = JSON.parse(readFileSync(path, 'utf8'));
-  const r = await pushStats({ url, token, aggregate, version: 'cli' });
+  const r = await pushStats({ url, token, aggregate, version: 'cli', machine: process.env.CLAUDE_STATS_MACHINE });
   console.log(r.ok ? `Pushed: ${JSON.stringify(r.body)}` : `Failed: HTTP ${r.status} ${r.error}`);
   process.exit(r.ok ? 0 : 1);
 }

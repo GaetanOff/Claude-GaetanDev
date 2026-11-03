@@ -52,6 +52,8 @@ body.htmx-request::before {
 
 /* ─── Charts ───────────────────────────────────────────────────────────────── */
 .chart-slot { cursor: default; outline: none; transition: background-color 120ms ease; }
+.chart-slot.is-link { cursor: pointer; }
+.heat-cell.is-selected { box-shadow: 0 0 0 2px #fff; }
 .chart-slot:hover, .chart-slot:focus-visible { background-color: rgba(255,255,255,0.06); }
 .chart-slot:focus-visible { box-shadow: 0 0 0 2px rgba(74,222,128,0.6); }
 /* Coloured marks keep their own fill on hover: only the hit area lights up. */

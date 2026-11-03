@@ -1,9 +1,11 @@
 export const SCHEMA_SQL = /* sql */ `
   PRAGMA journal_mode = WAL;
 
-  -- One row per local calendar day, as claude-rpc buckets it.
-  CREATE TABLE IF NOT EXISTS days (
-    day                 TEXT PRIMARY KEY,           -- YYYY-MM-DD
+  -- One row per machine and local calendar day, as claude-rpc buckets it.
+  -- Each PC pushes its own rows; the dashboard adds machines up.
+  CREATE TABLE IF NOT EXISTS machine_days (
+    machine             TEXT    NOT NULL,           -- hostname, '' for rows pushed before machines existed
+    day                 TEXT    NOT NULL,           -- YYYY-MM-DD
     input_tokens        INTEGER NOT NULL DEFAULT 0,
     output_tokens       INTEGER NOT NULL DEFAULT 0,
     cache_read_tokens   INTEGER NOT NULL DEFAULT 0,
@@ -19,13 +21,16 @@ export const SCHEMA_SQL = /* sql */ `
     first_ts            INTEGER,
     last_ts             INTEGER,
     models              TEXT    NOT NULL DEFAULT '{}', -- JSON: { model: { turns, tokens, cost } }
-    updated_at          INTEGER NOT NULL
+    updated_at          INTEGER NOT NULL,
+    PRIMARY KEY (machine, day)
   );
+  CREATE INDEX IF NOT EXISTS idx_machine_days_day ON machine_days(day);
 
-  -- Small key/value store: the latest all-time snapshot and push metadata.
-  CREATE TABLE IF NOT EXISTS meta (
-    key         TEXT PRIMARY KEY,
-    value       TEXT NOT NULL,
-    updated_at  INTEGER NOT NULL
+  -- One row per machine: its latest all-time snapshot and when it last pushed.
+  CREATE TABLE IF NOT EXISTS machines (
+    machine       TEXT PRIMARY KEY,
+    snapshot      TEXT    NOT NULL DEFAULT '{}',
+    last_push_at  INTEGER NOT NULL,
+    first_push_at INTEGER NOT NULL
   );
 `

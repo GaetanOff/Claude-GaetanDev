@@ -5,30 +5,36 @@ import { cardClass, sectionTitle, statTile, delta, relativeTime, badge } from '.
 import { columnChart, modelSplit, tokenMix, heatmapChart, chartCard } from '../charts'
 import { compact, full, money, duration } from '../format'
 import { formatDay } from '../../lib/dates'
-import type { DashboardStats, RangeKey } from '../../services/stats.service'
+import { periodUrl, RANGES, type DashboardStats, type RangeKey } from '../../services/stats.service'
 
-const RANGE_LABELS: Record<RangeKey, string> = {
-  today: 'Today',
-  week: 'This week',
-  month: 'This month',
-  year: 'This year',
-  all: 'All time',
-}
+/** Tab labels while the period contains today, and once you browse away from it. */
+const CURRENT_LABELS: Record<RangeKey, string> = { day: 'Today', week: 'This week', month: 'This month', year: 'This year', all: 'All time' }
+const PAST_LABELS: Record<RangeKey, string> = { day: 'Day', week: 'Week', month: 'Month', year: 'Year', all: 'All time' }
 
 /** Activity this recent shows the "active now" pulse. */
 const LIVE_WINDOW_MS = 10 * 60_000
 
-function rangeTabs(active: RangeKey): string {
+function rangeLabel(stats: DashboardStats, range: RangeKey = stats.range): string {
+  return (stats.anchor === stats.today ? CURRENT_LABELS : PAST_LABELS)[range]
+}
+
+/** Tabs keep the selected day, so "Week" after picking 15 Oct opens the week of 15 Oct. */
+function rangeTabs(stats: DashboardStats): string {
   return /* html */ `
     <nav class="flex flex-wrap gap-2" aria-label="Period">
-      ${(Object.keys(RANGE_LABELS) as RangeKey[]).map(key => {
-        const on = key === active
+      ${RANGES.map(key => {
+        const on = key === stats.range
         return /* html */ `
-          <a href="/?range=${key}" ${on ? 'aria-current="page"' : ''}
+          <a href="${periodUrl(key, stats.anchor, stats.today)}" ${on ? 'aria-current="page"' : ''}
             class="px-3 sm:px-4 py-2 rounded-xl border text-sm font-semibold whitespace-nowrap transition-all ${on ? 'bg-white/15 text-white border-white/20' : 'text-gray-300 hover:text-white hover:bg-white/10 border-transparent'}">
-            ${RANGE_LABELS[key]}
+            ${rangeLabel(stats, key)}
           </a>`
       }).join('')}
+      ${stats.anchor !== stats.today ? /* html */ `
+        <a href="${periodUrl(stats.range, stats.today, stats.today)}"
+          class="ml-auto px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap text-green-300 hover:text-green-200 hover:bg-white/10 transition-all">
+          Back to today
+        </a>` : ''}
     </nav>`
 }
 
@@ -53,11 +59,30 @@ function header(stats: DashboardStats): string {
     </header>`
 }
 
+function navArrow(href: string | null, dir: 'prev' | 'next', unit: string): string {
+  const label = `${dir === 'prev' ? 'Previous' : 'Next'} ${unit}`
+  const glyph = icon(dir === 'prev' ? 'chevronLeft' : 'chevronRight', 'w-4 h-4')
+  const base = 'inline-flex items-center justify-center w-8 h-8 rounded-lg transition-all'
+  return href
+    ? `<a href="${escHtml(href)}" class="${base} bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white" title="${label}" aria-label="${label}">${glyph}</a>`
+    : `<span class="${base} bg-white/5 text-gray-600" aria-hidden="true">${glyph}</span>`
+}
+
 function hero(stats: DashboardStats): string {
   const t = stats.totals
+  const unit = stats.range === 'day' ? 'day' : stats.range
+  const nav = stats.range === 'all' ? '' : /* html */ `
+    <div class="flex items-center gap-1.5">
+      ${navArrow(stats.prevHref, 'prev', unit)}
+      ${navArrow(stats.nextHref, 'next', unit)}
+    </div>`
+
   return /* html */ `
     <section class="mb-8">
-      <p class="text-xs uppercase tracking-widest text-gray-400">${escHtml(RANGE_LABELS[stats.range])} · ${escHtml(stats.period.label)}</p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs uppercase tracking-widest text-gray-400">${escHtml(rangeLabel(stats))} · ${escHtml(stats.period.label)}</p>
+        ${nav}
+      </div>
       <div class="mt-2 flex flex-wrap items-end gap-x-4 gap-y-2">
         <p class="text-5xl md:text-6xl font-extrabold text-white leading-none" title="${full(t.tokens)} tokens">${compact(t.tokens)}</p>
         <p class="text-lg text-gray-300 pb-1">tokens</p>
@@ -73,7 +98,7 @@ function tiles(stats: DashboardStats): string {
   const t = stats.totals
   const p = stats.previous
   const against = stats.previousLabel
-  const days = stats.range === 'today' ? undefined : `${t.activeDays} active day${t.activeDays === 1 ? '' : 's'}`
+  const days = stats.range === 'day' ? undefined : `${t.activeDays} active day${t.activeDays === 1 ? '' : 's'}`
   return /* html */ `
     <section class="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-8">
       ${statTile({ label: 'Est. API cost', value: money(t.cost), icon: 'cash', tone: 'bg-green-400/20 text-green-300', hint: 'At list prices', delta: delta(t.cost, p?.cost, against) })}
@@ -86,19 +111,21 @@ function tiles(stats: DashboardStats): string {
 }
 
 function usageChart(stats: DashboardStats): string {
+  const byTitle = new Map(stats.chart.bars.map(b => [b.title, b]))
+  const unit = stats.range === 'year' || stats.range === 'all' ? 'month' : 'day'
   return chartCard(/* html */ `
-    ${sectionTitle({ title: stats.chart.title, icon: 'chart', subtitle: 'Total tokens, cache included' })}
+    ${sectionTitle({ title: stats.chart.title, icon: 'chart', subtitle: `Total tokens, cache included · click a ${unit} for its details` })}
     ${columnChart({
       columns: stats.chart.bars.map(b => ({
-        label: b.label, title: b.title, value: b.tokens, current: b.current,
+        label: b.label, title: b.title, value: b.tokens, current: b.current, href: b.href,
         details: [`${money(b.cost)} est.`, `${duration(b.activeMs)} active`],
       })),
       format: compact,
       valueLabel: 'Tokens',
-      ariaLabel: `${stats.chart.title}: tokens per period`,
+      ariaLabel: `${stats.chart.title}: tokens per ${unit}`,
       extraHead: ['Est. cost', 'Active'],
       extraCells: c => {
-        const bar = stats.chart.bars.find(b => b.title === c.title)
+        const bar = byTitle.get(c.title)
         return [money(bar?.cost ?? 0), duration(bar?.activeMs ?? 0)]
       },
     })}`, 'mb-6')
@@ -119,6 +146,28 @@ function hoursChart(stats: DashboardStats): string {
       ariaLabel: 'Active time by hour of day',
       height: 160,
     })}`)
+}
+
+function machinesCard(stats: DashboardStats): string {
+  if (stats.machines.length === 0) return ''
+  return chartCard(/* html */ `
+    ${sectionTitle({ title: 'Machines', icon: 'cpu', subtitle: 'Each PC running claude-rpc pushes its own usage; the totals add them up' })}
+    <table class="w-full text-sm">
+      <caption class="sr-only">Tokens by machine in this period</caption>
+      <thead><tr class="text-left text-[11px] uppercase tracking-wider text-gray-500">
+        <th class="pb-1 font-semibold">Machine</th><th class="pb-1 font-semibold text-right">Tokens</th>
+        <th class="pb-1 font-semibold text-right">Est. cost</th><th class="pb-1 font-semibold text-right">Last sync</th>
+      </tr></thead>
+      <tbody class="tabular-nums">
+        ${stats.machines.map(m => /* html */ `
+          <tr class="border-t border-white/5">
+            <td class="py-2 pr-3 text-white"><span class="inline-flex items-center gap-2">${icon('terminal', 'w-4 h-4 text-gray-400')}${escHtml(m.machine)}</span></td>
+            <td class="py-2 pr-3 text-right text-gray-300">${compact(m.tokens)}</td>
+            <td class="py-2 pr-3 text-right text-gray-300">${money(m.cost)}</td>
+            <td class="py-2 text-right text-gray-400">${relativeTime(m.lastPushAt)}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`, 'mb-6')
 }
 
 function allTimeStrip(stats: DashboardStats): string {
@@ -148,14 +197,16 @@ function emptyNotice(): string {
 
 export function renderDashboardPage(stats: DashboardStats): string {
   const hasData = stats.allTime.tokens > 0
+  const self = periodUrl(stats.range, stats.anchor, stats.today)
   const content = /* html */ `
-    <div id="page" class="relative min-h-screen p-4 md:p-8"
-      hx-get="/?range=${stats.range}" hx-trigger="every 60s [document.visibilityState === 'visible']"
-      hx-select="#page" hx-swap="outerHTML" hx-push-url="false">
+    <div id="page" class="relative min-h-screen p-4 md:p-8">
+      <!-- Auto-refresh lives on its own element so links don't inherit its htmx settings. -->
+      <div hidden hx-get="${self}" hx-trigger="every 60s [document.visibilityState === 'visible']"
+        hx-select="#page" hx-target="#page" hx-swap="outerHTML"></div>
       <div class="max-w-6xl mx-auto">
         ${header(stats)}
         <main id="main" class="glass rounded-3xl p-4 sm:p-6 md:p-8">
-          <div class="mb-8">${rangeTabs(stats.range)}</div>
+          <div class="mb-8">${rangeTabs(stats)}</div>
           ${hasData ? /* html */ `
             ${hero(stats)}
             ${tiles(stats)}
@@ -164,8 +215,10 @@ export function renderDashboardPage(stats: DashboardStats): string {
               ${chartCard(`${sectionTitle({ title: 'Models', icon: 'cpu', subtitle: 'Share of tokens in this period' })}${modelSplit(stats.models)}`)}
               ${chartCard(`${sectionTitle({ title: 'Token mix', icon: 'database', subtitle: 'Where the tokens go' })}${tokenMix(stats.totals)}`)}
             </div>
+            ${stats.machines.length > 1 ? machinesCard(stats) : ''}
             ${allTimeStrip(stats)}
-            ${chartCard(`${sectionTitle({ title: 'Last 12 months', icon: 'calendar', subtitle: stats.allTime.firstDay ? `Tokens per day · tracking since ${formatDay(stats.allTime.firstDay)}` : 'Tokens per day' })}${heatmapChart(stats.heatmap)}`, 'mb-6')}
+            ${chartCard(`${sectionTitle({ title: 'Last 12 months', icon: 'calendar', subtitle: stats.allTime.firstDay ? `Tokens per day · tracking since ${formatDay(stats.allTime.firstDay)} · click a day for its details` : 'Tokens per day' })}${heatmapChart(stats.heatmap)}`, 'mb-6')}
+            ${stats.machines.length === 1 ? machinesCard(stats) : ''}
             ${hoursChart(stats)}
           ` : emptyNotice()}
         </main>
@@ -177,8 +230,8 @@ export function renderDashboardPage(stats: DashboardStats): string {
     </div>`
 
   return renderBaseLayout({
-    title: `${RANGE_LABELS[stats.range]} — Claude Usage · GaetanDev`,
-    description: `${compact(stats.totals.tokens)} Claude tokens ${RANGE_LABELS[stats.range].toLowerCase()}`,
+    title: `${rangeLabel(stats)}${stats.range === 'all' ? '' : ` · ${stats.period.label}`} — Claude Usage · GaetanDev`,
+    description: `${compact(stats.totals.tokens)} Claude tokens · ${stats.period.label}`,
     body: content,
   })
 }
