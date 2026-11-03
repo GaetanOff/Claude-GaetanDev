@@ -107,7 +107,9 @@ export async function syncStats(config, aggregate, { log = () => {}, version = '
   if (!sync?.enabled || !sync.url || !sync.token || !aggregate || inFlight) return;
   const now = Date.now();
   const intervalMs = Math.max(60_000, (sync.intervalMin || 5) * 60_000);
-  if (now < skipUntil || now - lastPushAt < intervalMs) return;
+  // Scans tick on the same 5-minute beat and land a few seconds early; without
+  // the slack every other one would be skipped and pushes would drift to 10 min.
+  if (now < skipUntil || now - lastPushAt < intervalMs - 30_000) return;
   if (aggregate.generatedAt && aggregate.generatedAt === lastGeneratedAt) return;
 
   inFlight = true;
