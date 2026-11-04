@@ -11,8 +11,11 @@ from PIL import Image
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "src", "public")
 os.makedirs(OUT, exist_ok=True)
 G, SCALE = 32, 8
-# Every pose fits in x 4..31, y 0..23: cropping the empty rows lets CSS size Clawd honestly.
-CROP = (4, 0, 32, 24)
+# Rows above the 32x32 grid: the alert pose hops high enough to push its bubble off the top.
+PAD = 2
+# Every pose fits in x 4..31, y -2..23 (padded rows included): cropping the empty
+# space lets CSS place Clawd by his body.
+CROP = (4, 0, 32, 24 + PAD)
 # The typing pose isn't used on the site, so it isn't written.
 SKIP = {"clawd-working-typing.gif"}
 
@@ -40,10 +43,11 @@ BODY, SHADE, EYE, HAT, HATD, HANDLE, METAL, METALD, BTN, BTND, RED, WHITE, SPARK
 
 class Frame:
     def __init__(self):
-        self.px = [[0] * G for _ in range(G)]
+        self.px = [[0] * G for _ in range(G + PAD)]
 
     def p(self, x, y, c):
-        if 0 <= x < G and 0 <= y < G:
+        y += PAD
+        if 0 <= x < G and 0 <= y < G + PAD:
             self.px[y][x] = c
 
     def rect(self, x0, y0, x1, y1, c):
@@ -52,7 +56,7 @@ class Frame:
                 self.p(x, y, c)
 
     def image(self):
-        im = Image.new("P", (G, G), 0)
+        im = Image.new("P", (G, G + PAD), 0)
         flat = []
         for c in PAL:
             flat += c

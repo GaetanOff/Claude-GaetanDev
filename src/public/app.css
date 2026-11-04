@@ -34,8 +34,8 @@ body {
 }
 /* Clawd. The element's box is his body (18x11 sprite pixels, arms and legs
  * included), so he centres and aligns like any other element. The hat, the Zs,
- * the hammer and the bubble spill outside it. Sprite: 28x24 pixels, body at
- * x 1..18, y 13..23. Callers leave room for the spill where it matters. */
+ * the hammer and the bubble spill outside it. Sprite: 28x26 pixels, body at
+ * x 1..18, y 15..25. Callers leave room for the spill where it matters. */
 .clawd { position: relative; aspect-ratio: 18 / 11; }
 .clawd img {
   position: absolute;
@@ -43,7 +43,7 @@ body {
   width: calc(100% * 28 / 18);
   height: auto;
   left: calc(-100% * 1 / 18);
-  top: calc(-100% * 13 / 11);
+  top: calc(-100% * 15 / 11);
   image-rendering: pixelated;
   pointer-events: none;
 }

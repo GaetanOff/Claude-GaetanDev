@@ -103,5 +103,5 @@ export type ClawdPose = keyof typeof CLAWD
 export function clawd(pose: ClawdPose, cls = 'w-12', title?: string): string {
   const file = CLAWD[pose]
   const label = title ? `role="img" aria-label="${escHtml(title)}" title="${escHtml(title)}"` : 'aria-hidden="true"'
-  return /* html */ `<picture class="clawd block shrink-0 ${cls}" ${label}><source srcset="${asset(`${file}.png`)}" media="(prefers-reduced-motion: reduce)"><img src="${asset(`${file}.gif`)}" alt="" width="224" height="192" decoding="async"></picture>`
+  return /* html */ `<picture class="clawd block shrink-0 ${cls}" ${label}><source srcset="${asset(`${file}.png`)}" media="(prefers-reduced-motion: reduce)"><img src="${asset(`${file}.gif`)}" alt="" width="224" height="208" decoding="async"></picture>`
 }
