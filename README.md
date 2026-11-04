@@ -26,6 +26,18 @@ The Clawd mascot shows the page's state:
 The GIFs and their still frames, used when the visitor asks for reduced motion,
 come from `python scripts/clawd.py src/public` (needs Pillow).
 
+`src/public/clawd.js` brings him to life, drawn on canvas from the same pixels:
+- He wanders along the bottom of the screen and watches the pointer. He falls
+  asleep after 20 s without input. While Claude is in use he wears his hard hat
+  and runs about with his hammer.
+- Clicking him gets a reaction. Ten clicks in a row and he storms off, then
+  comes back sulking.
+- Clicking any other Clawd (header, empty states, error pages) opens Token run:
+  jump the bugs, grab the tokens. The best score stays in the visitor's browser.
+
+Visitors who ask for reduced motion don't get the walking Clawd. The game is
+still there.
+
 ## Endpoints
 
 | Route | Access | What |

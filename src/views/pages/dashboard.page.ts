@@ -38,8 +38,10 @@ function rangeTabs(stats: DashboardStats): string {
     </nav>`
 }
 
+const isLive = (stats: DashboardStats) => !!stats.lastActivityAt && Date.now() - stats.lastActivityAt < LIVE_WINDOW_MS
+
 function header(stats: DashboardStats): string {
-  const live = stats.lastActivityAt && Date.now() - stats.lastActivityAt < LIVE_WINDOW_MS
+  const live = isLive(stats)
   const status = live
     ? badge('<span class="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse"></span>Active now', 'green')
     : `<span class="text-xs text-gray-400">Last active ${relativeTime(stats.lastActivityAt)}</span>`
@@ -189,7 +191,7 @@ export function renderDashboardPage(stats: DashboardStats): string {
   const hasData = stats.allTime.tokens > 0
   const self = periodUrl(stats.range, stats.anchor, stats.today)
   const content = /* html */ `
-    <div id="page" class="relative min-h-screen p-4 md:p-8">
+    <div id="page" class="relative min-h-screen p-4 md:p-8" data-live="${isLive(stats) ? '1' : '0'}">
       <!-- Auto-refresh lives on its own element so links don't inherit its htmx settings. -->
       <div hidden hx-get="${self}" hx-trigger="every 60s [document.visibilityState === 'visible']"
         hx-select="#page" hx-target="#page" hx-swap="outerHTML"></div>

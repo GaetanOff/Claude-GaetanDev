@@ -58,6 +58,7 @@ export function renderBaseLayout({ title, body, description, head = '', intro = 
   <script src="https://unpkg.com/htmx.org@2"></script>
   <link rel="stylesheet" href="${asset('app.css')}">
   <script src="${asset('app.js')}" defer></script>
+  <script src="${asset('clawd.js')}" defer></script>
   ${head}
 </head>
 <body class="gradient-bg" hx-boost="true">${intro ? INTRO : ''}
