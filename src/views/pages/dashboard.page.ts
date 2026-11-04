@@ -1,7 +1,7 @@
 import { renderBaseLayout } from '../layouts/base.layout'
 import { escHtml } from '../utils'
 import { icon } from '../icons'
-import { cardClass, sectionTitle, statTile, delta, relativeTime, badge } from '../components'
+import { cardClass, sectionTitle, statTile, delta, relativeTime, badge, clawd } from '../components'
 import { columnChart, modelSplit, tokenMix, heatmapChart, chartCard } from '../charts'
 import { compact, full, money, duration } from '../format'
 import { formatDay } from '../../lib/dates'
@@ -47,9 +47,7 @@ function header(stats: DashboardStats): string {
   return /* html */ `
     <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <a href="/" class="flex items-center gap-3 group">
-        <div class="w-11 h-11 rounded-xl bg-green-400/20 text-green-400 flex items-center justify-center group-hover:bg-green-400/30 transition-all">
-          ${icon('sparkle', 'w-5 h-5')}
-        </div>
+        ${clawd(live ? 'working' : 'sleeping', 'w-14 group-hover:-translate-y-0.5 transition-transform', live ? 'Clawd is working: Claude is in use right now' : 'Clawd is asleep: Claude is not in use right now')}
         <div class="min-w-0">
           <p class="text-xs uppercase tracking-widest text-gray-400">gaetandev.fr</p>
           <p class="text-lg font-bold text-white leading-tight">Claude Usage</p>
@@ -66,6 +64,19 @@ function navArrow(href: string | null, dir: 'prev' | 'next', unit: string): stri
   return href
     ? `<a href="${escHtml(href)}" class="${base} bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white" title="${label}" aria-label="${label}">${glyph}</a>`
     : `<span class="${base} bg-white/5 text-gray-600" aria-hidden="true">${glyph}</span>`
+}
+
+/** Shown next to a zero total: still asleep in the running period, a day off in a past one. */
+function idleNote(stats: DashboardStats): string {
+  const unit = stats.range === 'all' ? 'period' : stats.range
+  const text = stats.anchor === stats.today
+    ? `Nothing yet ${CURRENT_LABELS[stats.range].toLowerCase()}`
+    : `No Claude that ${unit}`
+  return /* html */ `
+    <div class="flex items-center gap-2 pb-1 sm:ml-2">
+      ${clawd('sleeping', 'w-10')}
+      <span class="text-sm text-gray-400">${escHtml(text)}</span>
+    </div>`
 }
 
 function hero(stats: DashboardStats): string {
@@ -86,6 +97,7 @@ function hero(stats: DashboardStats): string {
       <div class="mt-2 flex flex-wrap items-end gap-x-4 gap-y-2">
         <p class="text-5xl md:text-6xl font-extrabold text-white leading-none" title="${full(t.tokens)} tokens">${compact(t.tokens)}</p>
         <p class="text-lg text-gray-300 pb-1">tokens</p>
+        ${t.tokens === 0 ? idleNote(stats) : ''}
       </div>
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         ${delta(t.tokens, stats.previous?.tokens, stats.previousLabel)}
@@ -167,7 +179,7 @@ function allTimeStrip(stats: DashboardStats): string {
 function emptyNotice(): string {
   return /* html */ `
     <div class="text-center py-14 px-6 ${cardClass} border-dashed mb-6">
-      <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-green-400/10 text-green-300 flex items-center justify-center">${icon('database', 'w-8 h-8')}</div>
+      ${clawd('sleeping', 'w-24 mx-auto mb-5')}
       <p class="text-white text-lg font-bold mb-1">No stats yet</p>
       <p class="text-gray-400 text-sm max-w-md mx-auto">They appear as soon as claude-rpc sends its first push.</p>
     </div>`

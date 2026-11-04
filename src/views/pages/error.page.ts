@@ -1,5 +1,6 @@
 import { renderBaseLayout } from '../layouts/base.layout'
 import { icon } from '../icons'
+import { clawd } from '../components'
 
 const COPY: Record<number, { title: string; text: string }> = {
   404: { title: 'Page not found', text: 'This page does not exist, or it moved. Check the address, or head back to the stats.' },
@@ -13,6 +14,7 @@ export function renderErrorPage({ status }: { status: number }): string {
     body: /* html */ `
       <main class="min-h-screen flex items-center justify-center p-6">
         <div class="glass rounded-3xl p-8 w-full max-w-xl text-center py-16">
+          ${clawd('alert', 'w-24 mx-auto mb-2')}
           <p class="text-7xl font-extrabold bg-gradient-to-r from-green-300 to-teal-300 bg-clip-text text-transparent">${status}</p>
           <h1 class="text-2xl font-bold text-white mt-4">${copy.title}</h1>
           <p class="text-gray-400 mt-2 max-w-md mx-auto">${copy.text}</p>

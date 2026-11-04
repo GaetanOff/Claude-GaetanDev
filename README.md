@@ -17,6 +17,14 @@ bun run dev                 # http://localhost:3002
 
 Docker: `docker compose up -d --build` (port 7858 → 3002, data in the `claude_data` volume).
 
+The Clawd mascot shows the page's state:
+- working while Claude is in use;
+- asleep when it isn't, and on empty periods;
+- alert on error pages.
+
+The GIFs and their still frames, used when the visitor asks for reduced motion,
+come from `python scripts/clawd.py src/public` (needs Pillow).
+
 ## Endpoints
 
 | Route | Access | What |

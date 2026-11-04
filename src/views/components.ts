@@ -1,5 +1,6 @@
 import { escHtml } from './utils'
 import { icon, type IconName } from './icons'
+import { asset } from '../lib/assets'
 
 /* ─── Design tokens ──────────────────────────────────────────────────────────
  * Same system as the SSH console: glass surfaces on the green/teal gradient,
@@ -83,4 +84,24 @@ export function statTile(opts: { label: string; value: string; icon: IconName; t
         ${opts.delta ? `<div class="mt-1.5">${opts.delta}</div>` : ''}
       </div>
     </div>`
+}
+
+/* ─── Clawd ──────────────────────────────────────────────────────────────────
+ * The pixel mascot from the claude-rpc Discord card. Each pose says something
+ * true about the page (working while Claude is in use, asleep on an empty
+ * period, alert on an error), so it is never just decoration.
+ */
+const CLAWD = {
+  working: 'clawd-working-building',
+  sleeping: 'clawd-sleeping',
+  alert: 'clawd-notification',
+} as const
+export type ClawdPose = keyof typeof CLAWD
+
+/** Animated Clawd; a still frame replaces the GIF when the visitor asked for reduced motion. */
+/** `cls` sets the width; the sprite keeps its 7:6 shape. */
+export function clawd(pose: ClawdPose, cls = 'w-12', title?: string): string {
+  const file = CLAWD[pose]
+  const label = title ? `role="img" aria-label="${escHtml(title)}" title="${escHtml(title)}"` : 'aria-hidden="true"'
+  return /* html */ `<picture class="clawd block shrink-0 aspect-[7/6] ${cls}" ${label}><source srcset="${asset(`${file}.png`)}" media="(prefers-reduced-motion: reduce)"><img src="${asset(`${file}.gif`)}" alt="" width="224" height="192" decoding="async"></picture>`
 }

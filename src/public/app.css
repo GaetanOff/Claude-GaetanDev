@@ -32,6 +32,9 @@ body {
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
+/* Clawd is 32px pixel art scaled up: keep the pixels crisp at any size. */
+.clawd img { width: 100%; height: 100%; image-rendering: pixelated; }
+
 ::selection { background: rgba(74, 222, 128, 0.35); }
 
 .tab-scroll::-webkit-scrollbar { display: none; }
