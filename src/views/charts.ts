@@ -217,5 +217,5 @@ export function heatmapChart(weeks: HeatCell[][]): string {
 }
 
 export function chartCard(inner: string, extra = ''): string {
-  return `<div class="${cardClass} p-5 ${extra}">${inner}</div>`
+  return `<div class="${cardClass} p-5 ${extra}" data-perch>${inner}</div>`
 }

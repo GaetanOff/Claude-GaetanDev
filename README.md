@@ -32,6 +32,14 @@ come from `python scripts/clawd.py src/public` (needs Pillow).
   and runs about with his hammer.
 - Clicking him gets a reaction. Ten clicks in a row and he storms off, then
   comes back sulking.
+- He can be picked up and thrown, with the mouse or a finger. He bounces off
+  the sides of the window and lands on the floor or on a card. A hard throw or
+  a long fall leaves him dizzy.
+- After a scroll he may hop onto a card and sit on its edge, legs dangling,
+  and ride along as the page moves. Hovering a chart mark sends him running
+  over to look at it.
+- When the auto-refresh brings a bigger all-time total, he throws a party:
+  hops, tokens raining on him, and a "+1.2M tokens!" label.
 - Clicking any other Clawd (header, empty states, error pages) opens Token run:
   jump the bugs, grab the tokens. The best score stays in the visitor's browser.
 

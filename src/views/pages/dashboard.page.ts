@@ -170,7 +170,7 @@ function allTimeStrip(stats: DashboardStats): string {
       <p class="text-[11px] uppercase tracking-widest text-gray-400 mt-1 truncate">${escHtml(label)}</p>
     </div>`
   return /* html */ `
-    <section class="${cardClass} p-5 mb-6 grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <section class="${cardClass} p-5 mb-6 grid grid-cols-2 sm:grid-cols-4 gap-4" data-perch>
       ${item('All-time tokens', compact(a.tokens))}
       ${item('All-time est. cost', money(a.cost))}
       ${item('Current streak', `${a.streak} day${a.streak === 1 ? '' : 's'}`)}
@@ -191,7 +191,7 @@ export function renderDashboardPage(stats: DashboardStats): string {
   const hasData = stats.allTime.tokens > 0
   const self = periodUrl(stats.range, stats.anchor, stats.today)
   const content = /* html */ `
-    <div id="page" class="relative min-h-screen p-4 md:p-8" data-live="${isLive(stats) ? '1' : '0'}">
+    <div id="page" class="relative min-h-screen p-4 md:p-8" data-live="${isLive(stats) ? '1' : '0'}" data-total="${stats.allTime.tokens}">
       <!-- Auto-refresh lives on its own element so links don't inherit its htmx settings. -->
       <div hidden hx-get="${self}" hx-trigger="every 60s [document.visibilityState === 'visible']"
         hx-select="#page" hx-target="#page" hx-swap="outerHTML"></div>

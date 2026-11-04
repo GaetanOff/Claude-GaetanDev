@@ -75,7 +75,7 @@ export function delta(current: number, previous: number | null | undefined, agai
 
 export function statTile(opts: { label: string; value: string; icon: IconName; tone: string; hint?: string; delta?: string }): string {
   return /* html */ `
-    <div class="${cardClass} p-4 flex items-start gap-4">
+    <div class="${cardClass} p-4 flex items-start gap-4" data-perch>
       <div class="w-11 h-11 rounded-xl ${opts.tone} hidden sm:flex items-center justify-center shrink-0">${icon(opts.icon, 'w-5 h-5')}</div>
       <div class="min-w-0">
         <p class="text-2xl font-extrabold text-white leading-none">${escHtml(opts.value)}</p>

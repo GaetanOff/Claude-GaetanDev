@@ -88,15 +88,16 @@ html.intro-out .intro-clawd { transform: translateY(-6px); }
 #intro .clawd { cursor: default; }
 
 /* ─── Clawd the pet (clawd.js) ───────────────────────────────────────────────
- * A 34x28 sprite-pixel canvas, scaled up. Only his body takes clicks. */
+ * A 34x48 sprite-pixel canvas, scaled up and moved about by transform. Only
+ * his body takes clicks, and drags. */
 #clawd-pet {
   --s: 3px;
   position: fixed;
   left: 0;
-  bottom: env(safe-area-inset-bottom, 0px);
+  top: 0;
   z-index: 40;
   width: calc(34 * var(--s));
-  height: calc(28 * var(--s));
+  height: calc(48 * var(--s));
   pointer-events: none;
   will-change: transform;
 }
@@ -105,15 +106,38 @@ html.intro-out .intro-clawd { transform: translateY(-6px); }
 #clawd-pet button {
   position: absolute;
   left: calc(8 * var(--s));
-  top: calc(15 * var(--s));
+  top: calc(31 * var(--s));
   width: calc(18 * var(--s));
-  height: calc(13 * var(--s));
+  height: calc(14 * var(--s));
   padding: 0;
   border: 0;
   background: none;
-  cursor: pointer;
+  cursor: grab;
   pointer-events: auto;
+  touch-action: none;
   -webkit-tap-highlight-color: transparent;
+}
+#clawd-pet.held button { cursor: grabbing; }
+.pet-say {
+  position: absolute;
+  left: 50%;
+  bottom: calc(42 * var(--s));
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #1f1534;
+  font: 800 0.75rem/1.2 'Inter', system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.pet-say.on { animation: pet-say 2.8s ease forwards; }
+@keyframes pet-say {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.8); }
+  10%, 75% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(1); }
 }
 html.intro #clawd-pet, html.game-open #clawd-pet { display: none; }
 
