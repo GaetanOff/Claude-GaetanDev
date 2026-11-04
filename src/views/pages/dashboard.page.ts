@@ -47,7 +47,7 @@ function header(stats: DashboardStats): string {
   return /* html */ `
     <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <a href="/" class="flex items-center gap-3 group">
-        ${clawd(live ? 'working' : 'sleeping', 'w-14 group-hover:-translate-y-0.5 transition-transform', live ? 'Clawd is working: Claude is in use right now' : 'Clawd is asleep: Claude is not in use right now')}
+        ${clawd(live ? 'working' : 'sleeping', 'w-11 mr-4 group-hover:-translate-y-0.5 transition-transform', live ? 'Clawd is working: Claude is in use right now' : 'Clawd is asleep: Claude is not in use right now')}
         <div class="min-w-0">
           <p class="text-xs uppercase tracking-widest text-gray-400">gaetandev.fr</p>
           <p class="text-lg font-bold text-white leading-tight">Claude Usage</p>
@@ -74,7 +74,7 @@ function idleNote(stats: DashboardStats): string {
     : `No Claude that ${unit}`
   return /* html */ `
     <div class="flex items-center gap-2 pb-1 sm:ml-2">
-      ${clawd('sleeping', 'w-10')}
+      ${clawd('sleeping', 'w-8 mr-2')}
       <span class="text-sm text-gray-400">${escHtml(text)}</span>
     </div>`
 }
@@ -179,7 +179,7 @@ function allTimeStrip(stats: DashboardStats): string {
 function emptyNotice(): string {
   return /* html */ `
     <div class="text-center py-14 px-6 ${cardClass} border-dashed mb-6">
-      ${clawd('sleeping', 'w-24 mx-auto mb-5')}
+      ${clawd('sleeping', 'w-20 mx-auto mt-10 mb-6')}
       <p class="text-white text-lg font-bold mb-1">No stats yet</p>
       <p class="text-gray-400 text-sm max-w-md mx-auto">They appear as soon as claude-rpc sends its first push.</p>
     </div>`

@@ -99,9 +99,9 @@ const CLAWD = {
 export type ClawdPose = keyof typeof CLAWD
 
 /** Animated Clawd; a still frame replaces the GIF when the visitor asked for reduced motion. */
-/** `cls` sets the width; the sprite keeps its 7:6 shape. */
+/** `cls` sets the width of Clawd's body; his accessories spill outside it (see app.css). */
 export function clawd(pose: ClawdPose, cls = 'w-12', title?: string): string {
   const file = CLAWD[pose]
   const label = title ? `role="img" aria-label="${escHtml(title)}" title="${escHtml(title)}"` : 'aria-hidden="true"'
-  return /* html */ `<picture class="clawd block shrink-0 aspect-[7/6] ${cls}" ${label}><source srcset="${asset(`${file}.png`)}" media="(prefers-reduced-motion: reduce)"><img src="${asset(`${file}.gif`)}" alt="" width="224" height="192" decoding="async"></picture>`
+  return /* html */ `<picture class="clawd block shrink-0 ${cls}" ${label}><source srcset="${asset(`${file}.png`)}" media="(prefers-reduced-motion: reduce)"><img src="${asset(`${file}.gif`)}" alt="" width="224" height="192" decoding="async"></picture>`
 }
