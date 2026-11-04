@@ -220,6 +220,7 @@ export function renderDashboardPage(stats: DashboardStats): string {
   return renderBaseLayout({
     title: `${rangeLabel(stats)}${stats.range === 'all' ? '' : ` · ${stats.period.label}`} — Claude Usage · GaetanDev`,
     description: `${compact(stats.totals.tokens)} Claude tokens · ${stats.period.label}`,
+    intro: true,
     body: content,
   })
 }

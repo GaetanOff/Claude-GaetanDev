@@ -58,6 +58,23 @@
   document.addEventListener('scroll', hide, { passive: true })
   document.addEventListener('htmx:beforeSwap', hide)
 
+  /* ─── First-visit loader ─────────────────────────────────────────────── */
+  // The layout's inline script decides whether it shows; this only lets it go,
+  // once the page has loaded and Clawd has typed for a moment.
+  const root = document.documentElement
+  if (root.classList.contains('intro')) {
+    const MIN_MS = 1200
+    const leave = () => setTimeout(() => {
+      root.classList.add('intro-out')
+      setTimeout(() => {
+        root.classList.remove('intro', 'intro-out')
+        document.getElementById('intro')?.remove()
+      }, 500)
+    }, Math.max(0, MIN_MS - performance.now()))
+    if (document.readyState === 'complete') leave()
+    else window.addEventListener('load', leave, { once: true })
+  }
+
   /* ─── Relative times ─────────────────────────────────────────────────── */
   function formatRelative(ms) {
     const diff = Math.floor((Date.now() - ms) / 1000)

@@ -20,7 +20,8 @@ Docker: `docker compose up -d --build` (port 7858 → 3002, data in the `claude_
 The Clawd mascot shows the page's state:
 - working while Claude is in use;
 - asleep when it isn't, and on empty periods;
-- alert on error pages.
+- alert on error pages;
+- typing in the loader, on each full page load (in-site navigation stays instant).
 
 The GIFs and their still frames, used when the visitor asks for reduced motion,
 come from `python scripts/clawd.py src/public` (needs Pillow).

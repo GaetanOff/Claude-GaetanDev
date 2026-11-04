@@ -48,6 +48,38 @@ body {
   pointer-events: none;
 }
 
+/* ─── First-visit loader ─────────────────────────────────────────────────────
+ * Plain CSS, not Tailwind: it has to look right before the Tailwind CDN has run. */
+#intro { display: none; }
+html.intro #intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.75rem;
+  background: linear-gradient(to bottom right, #111827, #155e75, #15803d);
+  transition: opacity 0.45s ease, visibility 0.45s;
+  /* Safety net: gone after 3 s even if the script never runs. */
+  animation: intro-gone 0.45s ease 3s forwards;
+}
+html.intro-out #intro { opacity: 0; visibility: hidden; }
+html.intro-out .intro-clawd { transform: translateY(-6px); }
+.intro-clawd { width: 7rem; transition: transform 0.45s ease; }
+.intro-text {
+  font: 600 0.75rem/1 'Inter', system-ui, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #9ca3af;
+  /* Balances the fixed-width dots, so the words sit centred under Clawd. */
+  padding-left: 1.5em;
+}
+.intro-dots::after { content: ''; display: inline-block; width: 1.5em; text-align: left; animation: intro-dots 1.2s steps(4) infinite; }
+@keyframes intro-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+@keyframes intro-gone { to { opacity: 0; visibility: hidden; } }
+
 ::selection { background: rgba(74, 222, 128, 0.35); }
 
 .tab-scroll::-webkit-scrollbar { display: none; }

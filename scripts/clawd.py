@@ -16,8 +16,8 @@ PAD = 2
 # Every pose fits in x 4..31, y -2..23 (padded rows included): cropping the empty
 # space lets CSS place Clawd by his body.
 CROP = (4, 0, 32, 24 + PAD)
-# The typing pose isn't used on the site, so it isn't written.
-SKIP = {"clawd-working-typing.gif"}
+# Poses the site doesn't use, so they aren't written.
+SKIP = set()
 
 PAL = [
     (0, 0, 0),         # 0 transparent

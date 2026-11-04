@@ -1,14 +1,32 @@
 import { asset } from '../../lib/assets'
 import { escHtml } from '../utils'
+import { clawd } from '../components'
 
 interface BaseLayoutParams {
   title: string
   body: string
   description?: string
   head?: string
+  /** Show the Clawd loader while the page loads. */
+  intro?: boolean
 }
 
-export function renderBaseLayout({ title, body, description, head = '' }: BaseLayoutParams): string {
+/* On every full page load. Not on in-site navigation or the auto-refresh: htmx
+ * re-runs this script when it swaps the page in, but the document has finished
+ * loading by then. Never for visitors who asked for reduced motion. Without
+ * JavaScript the loader never shows, and CSS hides it after 3 s whatever happens. */
+const INTRO = /* html */ `
+  <script>
+    if (document.readyState === 'loading' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('intro')
+    }
+  </script>
+  <div id="intro" aria-hidden="true">
+    ${clawd('typing', 'intro-clawd')}
+    <p class="intro-text">Counting tokens<span class="intro-dots"></span></p>
+  </div>`
+
+export function renderBaseLayout({ title, body, description, head = '', intro = false }: BaseLayoutParams): string {
   return /* html */ `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -40,7 +58,7 @@ export function renderBaseLayout({ title, body, description, head = '' }: BaseLa
   <script src="${asset('app.js')}" defer></script>
   ${head}
 </head>
-<body class="gradient-bg" hx-boost="true">
+<body class="gradient-bg" hx-boost="true">${intro ? INTRO : ''}
   <div class="fixed inset-0 overflow-hidden pointer-events-none" style="z-index:-1" aria-hidden="true">
     <div class="blob w-72 h-72 bg-teal-300 opacity-10 top-10 -right-10"></div>
     <div class="blob w-72 h-72 bg-lime-400 opacity-5 bottom-10 left-10"></div>

@@ -89,12 +89,14 @@ export function statTile(opts: { label: string; value: string; icon: IconName; t
 /* ─── Clawd ──────────────────────────────────────────────────────────────────
  * The pixel mascot from the claude-rpc Discord card. Each pose says something
  * true about the page (working while Claude is in use, asleep on an empty
- * period, alert on an error), so it is never just decoration.
+ * period, alert on an error, typing while the page loads), so it is never
+ * just decoration.
  */
 const CLAWD = {
   working: 'clawd-working-building',
   sleeping: 'clawd-sleeping',
   alert: 'clawd-notification',
+  typing: 'clawd-working-typing',
 } as const
 export type ClawdPose = keyof typeof CLAWD
 
