@@ -14,11 +14,13 @@ interface BaseLayoutParams {
 /* On every full page load. Not on in-site navigation or the auto-refresh: htmx
  * re-runs this script when it swaps the page in, but the document has finished
  * loading by then. Never for visitors who asked for reduced motion. Without
- * JavaScript the loader never shows, and CSS hides it after 3 s whatever happens. */
+ * JavaScript the loader never shows. If app.js never runs, CSS hides it after
+ * 3 s and the timer below gives the scroll back. */
 const INTRO = /* html */ `
   <script>
     if (document.readyState === 'loading' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.documentElement.classList.add('intro')
+      setTimeout(() => document.documentElement.classList.remove('intro'), 3500)
     }
   </script>
   <div id="intro" aria-hidden="true">

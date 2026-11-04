@@ -51,6 +51,8 @@ body {
 /* ─── First-visit loader ─────────────────────────────────────────────────────
  * Plain CSS, not Tailwind: it has to look right before the Tailwind CDN has run. */
 #intro { display: none; }
+/* The page behind stays put while the loader is up. */
+html.intro, html.intro body { overflow: hidden; overscroll-behavior: none; }
 html.intro #intro {
   position: fixed;
   inset: 0;
@@ -61,6 +63,7 @@ html.intro #intro {
   justify-content: center;
   gap: 1.75rem;
   background: linear-gradient(to bottom right, #111827, #155e75, #15803d);
+  touch-action: none;
   transition: opacity 0.45s ease, visibility 0.45s;
   /* Safety net: gone after 3 s even if the script never runs. */
   animation: intro-gone 0.45s ease 3s forwards;
